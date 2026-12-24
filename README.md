@@ -16,7 +16,9 @@ One manually invoked AI reviewer, one local SQLite benchmark and a human decisio
 
 | File | Responsibility |
 | --- | --- |
-| [REVIEWER.md](REVIEWER.md) | Give the reviewer a narrow task, an allowed command and a stopping point. |
+| [REVIEWER.md](REVIEWER.md) | Pair a role with a task for a manual review. |
+| [Performance reviewer](agents/performance-reviewer/instructions.md) | Define the review process, read-only limits and human handoff. |
+| [Customer report task](tasks/review-customer-report.md) | Specify the source, metric, input sizes, allowed command and required behavior. |
 | [report.py](report.py) | Produce the original report of order counts by customer. |
 | [benchmark.py](benchmark.py) | Generate synthetic data, count SQL statements after setup and verify every returned row. |
 | [candidate.py](candidate.py) | Keep the proposed query separate so the original stays available for comparison. |
@@ -30,7 +32,20 @@ One manually invoked AI reviewer, one local SQLite benchmark and a human decisio
 
 The report must include every customer in ID order, even customers who never placed an order.
 
-**Try the review first.** Read [report.py](report.py) and predict how many SQL statements it issues for 100 customers. To repeat the AI exercise, start a fresh coding assistant in a temporary folder containing only `REVIEWER.md`, `report.py` and `benchmark.py`. Ask it to follow the instructions and record its prediction before running the benchmark. Use only trusted code for this local exercise.
+**Try the review first.** Read [report.py](report.py) and predict how many SQL statements it issues for 100 customers.
+
+To try the guided review with a fresh coding assistant, prepare a temporary folder with only the five inputs below. Run these commands from the repository root in a POSIX shell.
+
+```sh
+workdir=$(mktemp -d) || exit 1
+mkdir -p "$workdir/agents/performance-reviewer" "$workdir/tasks"
+cp REVIEWER.md report.py benchmark.py "$workdir/"
+cp agents/performance-reviewer/instructions.md "$workdir/agents/performance-reviewer/"
+cp tasks/review-customer-report.md "$workdir/tasks/"
+echo "$workdir"
+```
+
+Open the printed folder in a new session and ask the assistant to follow `REVIEWER.md`. Record its predictions before the benchmark runs. This exercise uses trusted code. Selecting files limits the supplied context but does not enforce access controls.
 
 **Reproduce the measurements.** From the repository root, run these commands with Python 3.10+ and its standard library. They run locally without a model, cloud account or API key.
 
@@ -82,6 +97,14 @@ flowchart TD
 **Trade-off.** Asking a second model for agreement would be easy, but it would leave the SQL claim untested. A benchmark takes work to maintain and only checks the cases it covers. Its advantage is that anyone can rerun it.
 
 **Boundary.** The read-only instructions describe expected behavior. Enforcing that boundary requires permissions and isolation in the execution environment.
+
+### ADR 002 · Separate the reviewer role from the task
+
+**Decision.** Keep the review procedure and read-only limits in the [role](agents/performance-reviewer/instructions.md). Put the input, permitted benchmark and success criteria in the [task](tasks/review-customer-report.md). [REVIEWER.md](REVIEWER.md) selects the pair for a manual run.
+
+**Why.** To review a file parser, the same reviewer could measure memory use as file size grows. Only the task and its benchmark would need to change.
+
+**Trade-off.** A run now depends on two definitions. Record the commit used for both files so another reviewer can reconstruct the instructions. The original [experiment record](experiment.md) predates this split.
 
 ## Roadmap
 
