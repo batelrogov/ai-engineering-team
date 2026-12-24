@@ -47,11 +47,13 @@ echo "$workdir"
 
 Open the printed folder in a new session and ask the assistant to follow `REVIEWER.md`. Record its predictions before the benchmark runs. This exercise uses trusted code. Selecting files limits the supplied context but does not enforce access controls.
 
-**Reproduce the measurements.** From the repository root, run these commands with Python 3.10+ and its standard library. They run locally without a model, cloud account or API key.
+**Reproduce the measurements.** Use Python 3.10+ and its standard library from the repository root. These commands run locally without a model, cloud account or API key. The default seed is 42. Use `--original` to replay the first experiment's data.
 
 ```sh
 python3 -B benchmark.py
 python3 -B compare.py
+python3 -B compare.py --original
+python3 -B compare.py --seed 7
 python3 -B -m unittest -v
 ```
 
@@ -68,6 +70,12 @@ Both versions returned the expected rows at all five sizes. This measures statem
 **Try breaking the fix.** In a local copy of `candidate.py`, replace `COUNT(o.customer_id)` with `COUNT(*)` and rerun the tests. Which customer gets the wrong total even though the query count stays at one? Restore the original expression after the exercise.
 
 The [experiment record](experiment.md) describes the original guided run, including what the reviewer could access. One example cannot establish general review accuracy.
+
+### 02 · Can a wrong implementation pass the benchmark?
+
+The [negative control](test_report.py) guesses each customer's order count from the ID. It never reads the orders table. The original benchmark accepted it at all five sizes. The seeded benchmark rejected it in all four nonempty cases with seed 42. With zero customers even the wrong implementation returns the correct empty list.
+
+The [experiment log](experiment.md#experiment-02) explains how to replay the check and why a separate test with hand-written expected rows still matters.
 
 ## Target architecture
 
@@ -118,6 +126,12 @@ flowchart TD
 **Why.** A developer can save time preparing a reproducible patch. Passing a benchmark still leaves a judgment call about whether its inputs represent real usage. For example, the customer report needs a test with order counts that do not follow the benchmark's repeating pattern.
 
 **Boundary.** This is a design decision. Before enabling automated writes, restrict the developer to its working branch and enforce human review on the target branch. Neither agent may approve its own work, merge, enable auto-merge or push to `main`.
+
+### ADR 004 · Evaluate correctness independently of the proposed query
+
+**Decision.** Generate one set of customer and order records per size. Run each implementation against its own fresh copy. Count the input orders in Python with `Counter` and check all returned rows before accepting the SQL statement count. Keep a separate hand-written example and an intentionally wrong implementation as controls.
+
+**Trade-off.** A published seed makes a failure easy to reproduce. Anyone who reads the fixture can also predict its data. These are public regression tests. A later evaluation of agent performance should reserve unseen cases outside the development workspace.
 
 ## Roadmap
 
