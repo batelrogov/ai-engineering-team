@@ -71,21 +71,20 @@ The [experiment record](experiment.md) describes the original guided run, includ
 
 ## Target architecture
 
-The proposed workflow gives each role a limited scope. A coordinator would select the roles needed for a change, collect their findings and pass proposed patches to an isolated runner. A human would review the evidence before any merge.
+The planned workflow separates identifying a problem, implementing a change and approving it. Experiment 01 currently covers the manual review and local measurement steps.
 
 ```mermaid
 flowchart TD
-    input["Developer task or pull request"] --> coordinator["Coordinator"]
-    coordinator --> review["Review agent"]
-    coordinator --> qa["Test agent"]
-    review --> patch["Proposed patch"]
-    patch --> runner["Isolated test runner"]
-    qa --> runner
-    runner --> evidence["Results and measurements"]
-    review --> evidence
-    evidence --> decision{"Human review"}
-    decision -->|Revise| coordinator
-    decision -->|Accept| ready["Ready for merge"]
+    task["Review task"] --> reviewer["Read-only reviewer"]
+    reviewer --> finding{"Actionable finding?"}
+    finding -->|No| report["Report observations"]
+    finding -->|Yes| developer["Developer agent on a feature branch"]
+    developer --> runner["Run tests and benchmark"]
+    runner -->|Failed or incomplete| stop["Report blockers"]
+    runner -->|Passed| pr["Open or update a draft PR with evidence"]
+    pr --> human{"Human review"}
+    human -->|Request changes| developer
+    human -->|Approve| merge["Human merges"]
 ```
 
 ## Architecture decisions
@@ -106,6 +105,20 @@ flowchart TD
 
 **Trade-off.** A run now depends on two definitions. Record the commit used for both files so another reviewer can reconstruct the instructions. The original [experiment record](experiment.md) predates this split.
 
+### ADR 003 · Assisted development with human approval
+
+**Decision.** The team may prepare a change through a draft pull request. A human retains approval and merge authority.
+
+| Role | Responsibility |
+| --- | --- |
+| Reviewer | Inspect the assigned code and report the finding, supporting measurements and a proposed fix. Keep the repository read-only. |
+| Developer | Create a feature branch, implement the fix there, run checks and attach the diff, test results and before/after measurements to the draft PR. Re-run checks after revisions. |
+| Human maintainer | Check the assumptions, request revisions or approve and merge the reviewed commit. |
+
+**Why.** A developer can save time preparing a reproducible patch. Passing a benchmark still leaves a judgment call about whether its inputs represent real usage. For example, the customer report needs a test with order counts that do not follow the benchmark's repeating pattern.
+
+**Boundary.** This is a design decision. Before enabling automated writes, restrict the developer to its working branch and enforce human review on the target branch. Neither agent may approve its own work, merge, enable auto-merge or push to `main`.
+
 ## Roadmap
 
 - [x] Record a guided review and publish a reproducible comparison.
@@ -113,4 +126,5 @@ flowchart TD
 - [ ] Record the model version, prompt revision and tool results for each run.
 - [ ] Build a single-agent runner with restricted tools and human approval.
 - [ ] Trigger an isolated review from a pull request and report findings.
+- [ ] Let a developer agent prepare a tested draft PR under the limits in ADR 003.
 - [ ] Compare one reviewer with a reviewer and a test agent on the same cases. Track correctness, false positives, runtime and cost before adding more roles.
